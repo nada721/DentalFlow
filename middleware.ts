@@ -1,19 +1,26 @@
 
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import type { CookieOptions } from "@supabase/ssr";
+
+type CookieToSet = {
+  name: string;
+  value: string;
+  options: CookieOptions;
+};
 
 export async function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
 
-  // Allow the login page without requiring Supabase authentication.
+  // Allow login page without authentication.
   if (pathname === "/login" || pathname.startsWith("/login/")) {
     return NextResponse.next();
   }
 
+  // Validate Supabase environment variables.
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
-  // Validate environment variables at runtime.
   if (!supabaseUrl || !supabaseAnonKey) {
     console.error(
       "[Middleware] Missing Supabase environment variables."
@@ -38,7 +45,7 @@ export async function middleware(request: NextRequest) {
             return request.cookies.getAll();
           },
 
-          setAll(cookiesToSet) {
+          setAll(cookiesToSet: CookieToSet[]) {
             // Update request cookies.
             cookiesToSet.forEach(({ name, value }) => {
               request.cookies.set(name, value);
@@ -58,14 +65,17 @@ export async function middleware(request: NextRequest) {
       }
     );
 
-    // Verify the authenticated user with Supabase.
+    // Verify authenticated user.
     const {
       data: { user },
       error,
     } = await supabase.auth.getUser();
 
     if (error) {
-      console.error("[Middleware] Supabase auth error:", error);
+      console.error(
+        "[Middleware] Supabase authentication error:",
+        error
+      );
     }
 
     // Redirect unauthenticated users to login.
@@ -74,7 +84,7 @@ export async function middleware(request: NextRequest) {
         new URL("/login", request.url)
       );
 
-      // Preserve any cookies refreshed by Supabase.
+      // Preserve Supabase refreshed cookies.
       response.cookies.getAll().forEach((cookie) => {
         redirectResponse.cookies.set(cookie);
       });
@@ -90,9 +100,10 @@ export async function middleware(request: NextRequest) {
       error
     );
 
-    return new NextResponse("Authentication service unavailable", {
-      status: 503,
-    });
+    return new NextResponse(
+      "Authentication service unavailable",
+      { status: 503 }
+    );
   }
 }
 
